@@ -31,7 +31,7 @@ public class ClienteService {
         Cliente normalizado = clienteNormalizado(dadosAtualizados);
 
         Cliente clienteExistente = repositoryPortOut.buscarPorId(id)
-                .orElseThrow(() -> new IllegalArgumentException("Cliente não encontrado"));
+                .orElseThrow(() -> new IllegalArgumentException("Cliente não encontrado."));
 
         clienteExistente.setNome(normalizado.getNome());
         clienteExistente.setTelefone(normalizado.getTelefone());
