@@ -3,7 +3,7 @@ package com.consultapet.petcare.client.infrasctructure.web;
 import com.consultapet.petcare.client.application.dto.ClienteRequestDTO;
 import com.consultapet.petcare.client.application.dto.ClienteResponseDTO;
 import com.consultapet.petcare.client.application.exception.ClienteNaoEncontradoException;
-import com.consultapet.petcare.client.application.exception.handler.GlobalExceptionHandler;
+import com.consultapet.petcare.shared.infrastructure.web.exception.GlobalExceptionHandler;
 import com.consultapet.petcare.client.application.service.ClienteService;
 import com.consultapet.petcare.client.infrastructure.web.ClienteController;
 import com.fasterxml.jackson.databind.ObjectMapper;

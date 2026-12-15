@@ -51,14 +51,14 @@ public class ClienteService {
 
     public ClienteResponseDTO buscarClientePorId(Long id){
      Cliente clienteId = repositoryPortOut.buscarPorId(id)
-                .orElseThrow(() -> new IllegalArgumentException("Cliente não encontrado."));
+                .orElseThrow(() -> new ClienteNaoEncontradoException("Cliente não encontrado."));
 
      return toResponse(clienteId);
     }
 
     public void deletar(Long id) {
        repositoryPortOut.buscarPorId(id)
-                .orElseThrow(() -> new ClienteNaoEncontradoException("Cliente não encontrado" + id));
+                .orElseThrow(() -> new ClienteNaoEncontradoException("Cliente não encontrado " + id));
 
         repositoryPortOut.deletar(id);
     }

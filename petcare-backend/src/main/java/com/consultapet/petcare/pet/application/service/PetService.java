@@ -5,6 +5,7 @@
     import com.consultapet.petcare.client.domain.model.Cliente;
     import com.consultapet.petcare.pet.application.dto.PetRequestDTO;
     import com.consultapet.petcare.pet.application.dto.PetResponseDTO;
+    import com.consultapet.petcare.pet.application.exception.PetNaoEncontradoException;
     import com.consultapet.petcare.pet.application.port.out.PetRepositoryPortOut;
     import com.consultapet.petcare.pet.domain.model.Pet;
     import org.springframework.stereotype.Service;
@@ -26,14 +27,23 @@
 
         public PetResponseDTO criar(PetRequestDTO requestDTO){
             Pet pet = petNormalizado(requestDTO);
-            Pet petSalvo = salvarPet(pet);
+            Pet petSalvo = petPortOut.salvar(pet);
 
             return PetResponseDTO.fromEntity(petSalvo);
         }
 
+
+        public List<PetResponseDTO> listar(){
+
+            return petPortOut.listar()
+                    .stream()
+                    //informa qual método deve ser aplicado
+                    .map(PetResponseDTO::fromEntity)
+                    .toList();
+        }
+
         public PetResponseDTO editar(Long id, PetRequestDTO dadosAtualizados) {
-            Pet petExistente = petPortOut.buscarPorId(id)
-                    .orElseThrow(() -> new IllegalArgumentException("Pet não encontrado."));
+            Pet petExistente = buscarPetPorId(id);
 
             Pet petNormalizado = petNormalizado(dadosAtualizados);
 
@@ -45,34 +55,16 @@
             petExistente.setIdadeEstimada(petNormalizado.getIdadeEstimada());
             petExistente.setDataEstimativa(petNormalizado.getDataEstimativa());
 
-            return toResponse(petPortOut.salvar(petExistente));
+            return PetResponseDTO.fromEntity(petPortOut.salvar(petExistente));
         }
 
-        public List<PetResponseDTO> listar(){
-            return petPortOut.listar()
-                    .stream()
-                    .map(PetResponseDTO::fromEntity)
-                    .toList();
+        public PetResponseDTO buscarPorId(Long id){
+            return PetResponseDTO.fromEntity(buscarPetPorId(id));
         }
 
-
-
-        private PetResponseDTO toResponse(Pet pet){
-
-            Long clienteId = Optional.ofNullable(pet.getCliente())
-                    .map(Cliente::getId)
-                    .orElse(null);
-
-            return new PetResponseDTO(
-                    pet.getId(),
-                    pet.getNomePet(),
-                    clienteId,
-                    pet.getRaca(),
-                    pet.getEspecie(),
-                    pet.getPeso(),
-                    pet.getIdadeEstimada(),
-                    pet.getDataEstimativa()
-            );
+        public void deletar(Long id){
+            buscarPetPorId(id);
+            petPortOut.deletar(id);
         }
 
         private Pet petNormalizado(PetRequestDTO dto){
@@ -127,8 +119,10 @@
             return pet;
         }
 
-        private Pet salvarPet(Pet pet){
-            return petPortOut.salvar(pet);
-        }
+        private Pet buscarPetPorId(Long id){
+            Pet petId = petPortOut.buscarPorId(id)
+                    .orElseThrow(() -> new PetNaoEncontradoException("Pet não encontrado " + id));
 
+            return petId;
+        }
     }
