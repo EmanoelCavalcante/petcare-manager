@@ -1,128 +1,169 @@
-    package com.consultapet.petcare.pet.application.service;
 
-    import com.consultapet.petcare.client.application.exception.ClienteNaoEncontradoException;
-    import com.consultapet.petcare.client.application.port.out.ClienteRepositoryPortOut;
-    import com.consultapet.petcare.client.domain.model.Cliente;
-    import com.consultapet.petcare.pet.application.dto.PetRequestDTO;
-    import com.consultapet.petcare.pet.application.dto.PetResponseDTO;
-    import com.consultapet.petcare.pet.application.exception.PetNaoEncontradoException;
-    import com.consultapet.petcare.pet.application.port.out.PetRepositoryPortOut;
-    import com.consultapet.petcare.pet.domain.model.Pet;
-    import org.springframework.stereotype.Service;
+package com.consultapet.petcare.pet.application.service;
 
-    import java.math.BigDecimal;
-    import java.time.LocalDate;
-    import java.util.List;
-    import java.util.Optional;
+import com.consultapet.petcare.client.application.exception.ClienteNaoEncontradoException;
+import com.consultapet.petcare.client.application.port.out.ClienteRepositoryPortOut;
+import com.consultapet.petcare.client.domain.model.Cliente;
+import com.consultapet.petcare.pet.application.dto.PetRequestDTO;
+import com.consultapet.petcare.pet.application.dto.PetResponseDTO;
+import com.consultapet.petcare.pet.application.dto.PetUpdateDTO;
+import com.consultapet.petcare.pet.application.exception.PetNaoEncontradoException;
+import com.consultapet.petcare.pet.application.port.out.PetRepositoryPortOut;
+import com.consultapet.petcare.pet.domain.model.Pet;
+import com.consultapet.petcare.pet.domain.valueObject.DadosPet;
+import org.springframework.stereotype.Service;
 
-    @Service
-    public class PetService {
-        private final ClienteRepositoryPortOut clientePortOut;
-        private final PetRepositoryPortOut petPortOut;
+import java.time.Clock;
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
 
-        public PetService(ClienteRepositoryPortOut clientePortOut, PetRepositoryPortOut petPortOut) {
-            this.clientePortOut = clientePortOut;
-            this.petPortOut = petPortOut;
+@Service
+public class PetService {
+
+    private final ClienteRepositoryPortOut clientePortOut;
+    private final PetRepositoryPortOut petPortOut;
+    private final Clock clock;
+
+    public PetService(
+            ClienteRepositoryPortOut clientePortOut,
+            PetRepositoryPortOut petPortOut,
+            Clock clock
+    ) {
+        this.clientePortOut = clientePortOut;
+        this.petPortOut = petPortOut;
+        this.clock = clock;
+    }
+
+    // CREATE
+    public PetResponseDTO criar(PetRequestDTO dto) {
+        validarRequest(dto);
+
+        DadosPet dados = criarDadosPet(dto);
+
+        Pet pet = new Pet(dados, LocalDate.now(clock));
+
+        Cliente tutor = buscarTutorOpcional(dto.clienteId());
+        pet.atualizarTutor(tutor);
+
+        return PetResponseDTO.fromEntity(
+                petPortOut.salvar(pet)
+        );
+    }
+
+    // READ
+    public List<PetResponseDTO> listar() {
+        return petPortOut.listar()
+                .stream()
+                .map(PetResponseDTO::fromEntity)
+                .toList();
+    }
+
+    public PetResponseDTO buscarPorId(Long id) {
+        return PetResponseDTO.fromEntity(
+                buscarPetPorId(id)
+        );
+    }
+
+    // PUT - Substituição completa
+    public PetResponseDTO editar(Long id, PetRequestDTO dto) {
+        validarRequest(dto);
+
+        Pet pet = buscarPetPorId(id);
+        DadosPet dados = criarDadosPet(dto);
+
+        Cliente tutor = buscarTutorOpcional(dto.clienteId());
+
+        pet.substituirDados(dados, LocalDate.now(clock));
+        pet.atualizarTutor(tutor);
+
+        return PetResponseDTO.fromEntity(
+                petPortOut.salvar(pet)
+        );
+    }
+
+    // PATCH - Atualização parcial do animal
+    public PetResponseDTO atualizar(Long id, PetUpdateDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException(
+                    "Os dados de atualização são obrigatórios."
+            );
         }
 
-        public PetResponseDTO criar(PetRequestDTO requestDTO){
-            Pet pet = petNormalizado(requestDTO);
-            Pet petSalvo = petPortOut.salvar(pet);
+        Pet pet = buscarPetPorId(id);
 
-            return PetResponseDTO.fromEntity(petSalvo);
-        }
+        pet.atualizarDados(
+                dto.nomePet(),
+                dto.especie(),
+                dto.raca(),
+                dto.peso(),
+                dto.idadeEstimada(),
+                dto.dataEstimativa(),
+                LocalDate.now(clock)
+        );
 
+        return PetResponseDTO.fromEntity(
+                petPortOut.salvar(pet)
+        );
+    }
 
-        public List<PetResponseDTO> listar(){
+    // PATCH - Atualização do tutor
+    public PetResponseDTO atualizarTutor(
+            Long petId,
+            Long clienteId
+    ) {
+        Pet pet = buscarPetPorId(petId);
+        Cliente tutor = buscarTutorOpcional(clienteId);
 
-            return petPortOut.listar()
-                    .stream()
-                    //informa qual método deve ser aplicado
-                    .map(PetResponseDTO::fromEntity)
-                    .toList();
-        }
+        pet.atualizarTutor(tutor);
 
-        public PetResponseDTO editar(Long id, PetRequestDTO dadosAtualizados) {
-            Pet petExistente = buscarPetPorId(id);
+        return PetResponseDTO.fromEntity(
+                petPortOut.salvar(pet)
+        );
+    }
 
-            Pet petNormalizado = petNormalizado(dadosAtualizados);
+    // DELETE
+    public void deletar(Long id) {
+        buscarPetPorId(id);
+        petPortOut.deletar(id);
+    }
 
-            petExistente.setNomePet(petNormalizado.getNomePet());
-            petExistente.setEspecie(petNormalizado.getEspecie());
-            petExistente.setRaca(petNormalizado.getRaca());
-            petExistente.setCliente(petNormalizado.getCliente());
-            petExistente.setPeso(petNormalizado.getPeso());
-            petExistente.setIdadeEstimada(petNormalizado.getIdadeEstimada());
-            petExistente.setDataEstimativa(petNormalizado.getDataEstimativa());
+    // MÉTODOS AUXILIARES
 
-            return PetResponseDTO.fromEntity(petPortOut.salvar(petExistente));
-        }
-
-        public PetResponseDTO buscarPorId(Long id){
-            return PetResponseDTO.fromEntity(buscarPetPorId(id));
-        }
-
-        public void deletar(Long id){
-            buscarPetPorId(id);
-            petPortOut.deletar(id);
-        }
-
-        private Pet petNormalizado(PetRequestDTO dto){
-            if(dto == null){
-                throw new IllegalArgumentException("Os dados do pet são obrigatórios.");
-            }
-
-            if(dto.nomePet() == null || dto.nomePet().isBlank()){
-                throw new IllegalArgumentException("O nome do pet é obrigatório.");
-            }
-            String racaPet = Optional.ofNullable(dto.raca())
-                    .map(String::strip)
-                    .filter(raca -> !raca.isBlank())
-                    .orElse(null);
-
-            if (dto.peso() != null && dto.peso().compareTo(BigDecimal.ZERO) <= 0) {
-                throw new IllegalArgumentException("O peso do pet deve ser maior que zero.");
-            }
-
-            if(dto.idadeEstimada() != null && dto.idadeEstimada() < 0){
-                throw new IllegalArgumentException("A idade do pet não pode ser negativa.");
-            }
-
-            if(dto.especie() == null || dto.especie().isBlank()){
-                throw new IllegalArgumentException("A espécie deve ser obrigatória.");
-            }
-
-            if(dto.dataEstimativa() != null &&dto.dataEstimativa().isAfter(LocalDate.now())){
-                throw new IllegalArgumentException("A data de estimativa não pode ser futura.");
-            }
-            if(dto.idadeEstimada() == null && dto.dataEstimativa() != null){
-                throw new IllegalArgumentException("Não é possível informar uma data de estimativa sem uma idade.");
-            }
-            LocalDate dataEstimativa = (dto.idadeEstimada() != null && dto.dataEstimativa() == null)
-                    ? LocalDate.now()
-                    : dto.dataEstimativa();
-
-            Cliente cliente = Optional.ofNullable(dto.clienteId())
-                    .map(id -> clientePortOut.buscarPorId(id)
-                            .orElseThrow(() -> new ClienteNaoEncontradoException("Cliente não encontrado")))
-                    .orElse(null);
-
-           Pet pet = new Pet();
-            pet.setNomePet(dto.nomePet().strip());
-            pet.setEspecie(dto.especie().strip());
-            pet.setRaca(racaPet);
-            pet.setCliente(cliente);
-            pet.setPeso(dto.peso());
-            pet.setIdadeEstimada(dto.idadeEstimada());
-            pet.setDataEstimativa(dataEstimativa);
-
-            return pet;
-        }
-
-        private Pet buscarPetPorId(Long id){
-            Pet petId = petPortOut.buscarPorId(id)
-                    .orElseThrow(() -> new PetNaoEncontradoException("Pet não encontrado " + id));
-
-            return petId;
+    private void validarRequest(PetRequestDTO dto) {
+        if (dto == null) {
+            throw new IllegalArgumentException(
+                    "Os dados do pet são obrigatórios."
+            );
         }
     }
+
+    private DadosPet criarDadosPet(PetRequestDTO dto) {
+        return new DadosPet(
+                dto.nomePet(),
+                dto.especie(),
+                dto.raca(),
+                dto.peso(),
+                dto.idadeEstimada(),
+                dto.dataEstimativa()
+        );
+    }
+
+    private Cliente buscarTutorOpcional(Long clienteId) {
+        return Optional.ofNullable(clienteId)
+                .map(id -> clientePortOut.buscarPorId(id)
+                        .orElseThrow(() ->
+                                new ClienteNaoEncontradoException(
+                                        "Cliente não encontrado."
+                                )))
+                .orElse(null);
+    }
+
+    private Pet buscarPetPorId(Long id) {
+        return petPortOut.buscarPorId(id)
+                .orElseThrow(() ->
+                        new PetNaoEncontradoException(
+                                "Pet não encontrado: " + id
+                        ));
+    }
+}

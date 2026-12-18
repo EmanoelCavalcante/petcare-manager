@@ -1,6 +1,8 @@
+
 package com.consultapet.petcare.pet.domain.model;
 
 import com.consultapet.petcare.client.domain.model.Cliente;
+import com.consultapet.petcare.pet.domain.valueObject.DadosPet;
 import jakarta.persistence.*;
 import lombok.Getter;
 import lombok.Setter;
@@ -13,8 +15,9 @@ import java.util.Optional;
 @Entity
 @Table(name = "pets")
 @Getter
-@Setter
 public class Pet {
+
+    // ATRIBUTOS
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -23,12 +26,12 @@ public class Pet {
     @Column(nullable = false)
     private String nomePet;
 
-    private BigDecimal peso;
+    @Column(nullable = false)
+    private String especie;
 
     private String raca;
 
-    @Column(nullable = false)
-    private String especie;
+    private BigDecimal peso;
 
     private Integer idadeEstimada;
 
@@ -38,9 +41,29 @@ public class Pet {
     @JoinColumn(name = "cliente_id")
     private Cliente cliente;
 
+
+    // CONSTRUTORES
+
+    protected Pet() {
+        // Exigido pelo JPA
+    }
+
+    public Pet(DadosPet dados, LocalDate hoje) {
+        substituirDados(dados, hoje);
+    }
+
+
+    // COMPORTAMENTOS DO DOMÍNIO
+
     public Integer calcularIdadeAtual(LocalDate hoje) {
         if (idadeEstimada == null || dataEstimativa == null) {
             return null;
+        }
+
+        if (hoje == null || hoje.isBefore(dataEstimativa)) {
+            throw new IllegalArgumentException(
+                    "A data de consulta não pode ser anterior à estimativa."
+            );
         }
 
         long anosCorridos = ChronoUnit.YEARS.between(
@@ -54,6 +77,11 @@ public class Pet {
         );
     }
 
+    public void atualizarTutor(Cliente novoTutor) {
+        this.cliente = novoTutor;
+    }
+
+    // PATCH - Atualização parcial
     public void atualizarDados(
             String nomePet,
             String especie,
@@ -63,34 +91,30 @@ public class Pet {
             LocalDate dataEstimativa,
             LocalDate hoje
     ) {
-        // Validações dos campos informados
-        if (nomePet != null) {
-            validarTextoObrigatorio(nomePet, "nomePet");
-        }
+        // 1. Validar e normalizar os dados informados
+        String nomeValidado = nomePet != null
+                ? validarTextoObrigatorio(nomePet, "nomePet")
+                : this.nomePet;
 
-        if (especie != null) {
-            validarTextoObrigatorio(especie, "especie");
-        }
+        String especieValidada = especie != null
+                ? validarTextoObrigatorio(especie, "especie")
+                : this.especie;
 
         validarPeso(peso);
         validarIdade(idadeEstimada);
         validarDataEstimativa(dataEstimativa, hoje);
 
-        if (idadeEstimada == null && dataEstimativa != null
+        if (idadeEstimada == null
+                && dataEstimativa != null
                 && this.idadeEstimada == null) {
             throw new IllegalArgumentException(
                     "Não é possível informar uma data de estimativa sem uma idade."
             );
         }
 
-        // Atualização dos atributos
-        if (nomePet != null) {
-            this.nomePet = validarTextoObrigatorio(nomePet, "nomePet");
-        }
-
-        if (especie != null) {
-            this.especie = validarTextoObrigatorio(especie, "especie");
-        }
+        // 2. Atualizar somente os atributos informados
+        this.nomePet = nomeValidado;
+        this.especie = especieValidada;
 
         if (raca != null) {
             this.raca = normalizarTextoOpcional(raca);
@@ -109,6 +133,55 @@ public class Pet {
             this.dataEstimativa = dataEstimativa;
         }
     }
+
+    // PUT - Substituição completa
+    public void substituirDados(DadosPet dados, LocalDate hoje) {
+        if (dados == null) {
+            throw new IllegalArgumentException(
+                    "Os dados do pet são obrigatórios."
+            );
+        }
+
+        // 1. Validar e normalizar os dados
+        String nomeValidado = validarTextoObrigatorio(
+                dados.nomePet(), "nomePet"
+        );
+
+        String especieValidada = validarTextoObrigatorio(
+                dados.especie(), "especie"
+        );
+
+        String racaNormalizada = normalizarTextoOpcional(
+                dados.raca()
+        );
+
+        validarPeso(dados.peso());
+        validarIdade(dados.idadeEstimada());
+        validarDataEstimativa(dados.dataEstimativa(), hoje);
+
+        if (dados.idadeEstimada() == null
+                && dados.dataEstimativa() != null) {
+            throw new IllegalArgumentException(
+                    "Não é possível informar uma data de estimativa sem uma idade."
+            );
+        }
+
+        // 2. Substituir todos os atributos cadastrais
+        this.nomePet = nomeValidado;
+        this.especie = especieValidada;
+        this.raca = racaNormalizada;
+        this.peso = dados.peso();
+        this.idadeEstimada = dados.idadeEstimada();
+
+        this.dataEstimativa = dados.idadeEstimada() != null
+                ? (dados.dataEstimativa() != null
+                ? dados.dataEstimativa()
+                : hoje)
+                : null;
+    }
+
+
+    // MÉTODOS AUXILIARES
 
     private String validarTextoObrigatorio(String valor, String campo) {
         if (valor == null || valor.isBlank()) {
